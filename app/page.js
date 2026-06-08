@@ -1,14 +1,11 @@
 'use client'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { createClient } from '@supabase/supabase-js'
 
-const vaultCards = [
-  { id:'VR-10942', name:'Charizard VMAX', set:'Fusion Strike Alt Art', price:850, emoji:'🔥', status:'listed' },
-  { id:'VR-10881', name:'Mew VMAX', set:'Fusion Strike Alt Art', price:620, emoji:'✨', status:'held' },
-  { id:'VR-10755', name:'Rayquaza VMAX', set:'Evolving Skies Alt Art', price:740, emoji:'🌟', status:'held' },
-  { id:'VR-10701', name:'Pikachu VMAX', set:'Vivid Voltage Rainbow', price:290, emoji:'⚡', status:'held' },
-  { id:'VR-10693', name:'Glaceon VMAX', set:'Evolving Skies Alt Art', price:510, emoji:'❄️', status:'hot' },
-  { id:'VR-10640', name:'Espeon VMAX', set:'Evolving Skies Alt Art', price:370, emoji:'🔮', status:'held' },
-]
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+)
 
 const marketCards = [
   { name:'Lugia V Alt Art', set:'Silver Tempest', price:920, emoji:'🌊', seller:'user_0x9A1', cat:'pokemon' },
@@ -24,11 +21,7 @@ const s = {
   sidebar: { width:'220px', borderRight:'1px solid #1a1a2e', padding:'20px 12px', display:'flex', flexDirection:'column', gap:'4px', background:'#0D0D15', flexShrink:0 },
   logo: { fontSize:'18px', fontWeight:'500', padding:'0 10px', marginBottom:'12px', letterSpacing:'-0.5px' },
   logoSpan: { color:'#7F77DD' },
-  navBtn: (active) => ({
-    display:'flex', alignItems:'center', gap:'10px', padding:'9px 10px',
-    borderRadius:'8px', border:'none', background: active ? '#1a1938' : 'transparent',
-    color: active ? '#9b95f0' : '#666', cursor:'pointer', fontSize:'13px', width:'100%', textAlign:'left',
-  }),
+  navBtn: (active) => ({ display:'flex', alignItems:'center', gap:'10px', padding:'9px 10px', borderRadius:'8px', border:'none', background: active ? '#1a1938' : 'transparent', color: active ? '#9b95f0' : '#666', cursor:'pointer', fontSize:'13px', width:'100%', textAlign:'left' }),
   main: { flex:1, display:'flex', flexDirection:'column', overflow:'hidden' },
   topbar: { padding:'12px 24px', borderBottom:'1px solid #1a1a2e', display:'flex', alignItems:'center', justifyContent:'space-between', background:'#0D0D15' },
   walletChip: { background:'#1a1938', borderRadius:'999px', padding:'6px 14px', fontSize:'13px', color:'#9b95f0', cursor:'pointer', border:'1px solid #2a2a4a' },
@@ -51,16 +44,13 @@ const s = {
   },
   buyBtn: { padding:'5px 14px', borderRadius:'999px', background:'#534AB7', color:'#fff', border:'none', fontSize:'12px', cursor:'pointer' },
   fpill: (active) => ({ fontSize:'12px', padding:'5px 12px', borderRadius:'999px', border:'1px solid', borderColor: active ? '#534AB7' : '#222', background: active ? '#534AB7' : 'transparent', color: active ? '#fff' : '#666', cursor:'pointer' }),
-  addBtn: { width:'100%', padding:'10px', borderRadius:'8px', border:'1px dashed #222', background:'transparent', color:'#555', fontSize:'13px', cursor:'pointer', marginTop:'8px' },
   pageHd: { fontSize:'20px', fontWeight:'500', marginBottom:'4px' },
   pageSub: { fontSize:'13px', color:'#555', marginBottom:'20px' },
   portToggle: { display:'flex', background:'#0D0D15', border:'1px solid #1a1a2e', borderRadius:'8px', padding:'3px', marginBottom:'16px', width:'fit-content' },
   ptab: (active) => ({ padding:'7px 18px', borderRadius:'6px', border:'none', background: active ? '#1a1938' : 'transparent', color: active ? '#9b95f0' : '#555', cursor:'pointer', fontSize:'13px' }),
   valBanner: (type) => ({ background: type==='pokemon' ? '#1a1938' : '#0a2a1a', borderRadius:'12px', padding:'14px 18px', marginBottom:'16px', display:'flex', justifyContent:'space-between', alignItems:'center' }),
-  psaBox: { background:'#1a1938', borderRadius:'8px', padding:'10px 12px', marginBottom:'12px' },
   psaGrades: { display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:'8px', marginBottom:'12px' },
   psaGradeBox: { background:'#0D0D15', borderRadius:'8px', padding:'10px', textAlign:'center' },
-  recBox: { display:'flex', alignItems:'center', gap:'8px', background:'#0a2a1a', borderRadius:'8px', padding:'10px 12px', fontSize:'12px', color:'#5DCAA5' },
   toast: { position:'fixed', bottom:'24px', left:'50%', transform:'translateX(-50%)', background:'#fff', color:'#000', padding:'10px 20px', borderRadius:'999px', fontSize:'13px', zIndex:999, pointerEvents:'none', whiteSpace:'nowrap' },
 }
 
@@ -69,7 +59,27 @@ export default function Home() {
   const [filter, setFilter] = useState('all')
   const [portTab, setPortTab] = useState('pokemon')
   const [toast, setToast] = useState(null)
-  const [cards, setCards] = useState(vaultCards)
+  const [cards, setCards] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    fetchCards()
+  }, [])
+
+  async function fetchCards() {
+    setLoading(true)
+    const { data, error } = await supabase
+      .from('cards')
+      .select('*')
+      .order('id', { ascending: true })
+    if (error) {
+      console.error('Error fetching cards:', error)
+      showToast('Error loading cards — check console')
+    } else {
+      setCards(data)
+    }
+    setLoading(false)
+  }
 
   function showToast(msg) {
     setToast(msg)
@@ -88,6 +98,9 @@ export default function Home() {
   const filteredMarket = marketCards.filter(c =>
     filter === 'all' || c.cat === filter || (filter === 'vr' && c.seller === 'Vault Rare')
   )
+
+  const totalValue = cards.reduce((sum, c) => sum + (c.price || 0), 0)
+  const listedCount = cards.filter(c => c.status === 'listed').length
 
   return (
     <div style={s.shell}>
@@ -114,19 +127,16 @@ export default function Home() {
 
       {/* MAIN */}
       <div style={s.main}>
-
-        {/* TOPBAR */}
         <div style={s.topbar}>
           <div style={{ fontSize:'14px', color:'#555' }}>
             {navItems.find(n => n.id === screen)?.label}
           </div>
           <div style={{ display:'flex', alignItems:'center', gap:'14px' }}>
-            <div style={s.walletChip} onClick={() => showToast('Wallet: $2,340')}>💰 $2,340.00</div>
+            <div style={s.walletChip}>💰 $2,340.00</div>
             <div style={{ width:'30px', height:'30px', borderRadius:'50%', background:'#1a1938', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'12px', color:'#9b95f0', fontWeight:'500' }}>JK</div>
           </div>
         </div>
 
-        {/* CONTENT */}
         <div style={s.content}>
 
           {/* VAULT */}
@@ -134,57 +144,67 @@ export default function Home() {
             <div>
               <div style={s.pageHd}>My vault</div>
               <div style={s.pageSub}>Cards stored in Japan · instant A2A transfers</div>
-              <div style={s.mets}>
-                <div style={s.met}><div style={s.metL}>Cards in vault</div><div style={s.metV}>{cards.length}</div></div>
-                <div style={s.met}><div style={s.metL}>Portfolio value</div><div style={s.metV}>$4,180</div></div>
-                <div style={s.met}><div style={s.metL}>Active listings</div><div style={s.metV}>{cards.filter(c=>c.status==='listed').length}</div></div>
-                <div style={s.met}><div style={s.metL}>30d profit</div><div style={{...s.metV, color:'#5DCAA5'}}>+$620</div></div>
-              </div>
-              <div style={s.cols}>
-                <div style={s.panel}>
-                  <div style={s.panelHd}>Vault cards</div>
-                  {cards.map((c,i) => (
-                    <div key={i} style={s.cr} onClick={() => showToast(`${c.name} — tap to list in full build`)}>
-                      <div style={s.ct}>{c.emoji}</div>
-                      <div style={{ flex:1 }}>
-                        <div style={s.crName}>{c.name}</div>
-                        <div style={s.crSub}>{c.id} · {c.set}</div>
+              {loading ? (
+                <div style={{ color:'#555', fontSize:'14px', padding:'40px 0', textAlign:'center' }}>Loading cards from database...</div>
+              ) : (
+                <>
+                  <div style={s.mets}>
+                    <div style={s.met}><div style={s.metL}>Cards in vault</div><div style={s.metV}>{cards.length}</div></div>
+                    <div style={s.met}><div style={s.metL}>Portfolio value</div><div style={s.metV}>${totalValue.toLocaleString()}</div></div>
+                    <div style={s.met}><div style={s.metL}>Active listings</div><div style={s.metV}>{listedCount}</div></div>
+                    <div style={s.met}><div style={s.metL}>30d profit</div><div style={{...s.metV, color:'#5DCAA5'}}>+$620</div></div>
+                  </div>
+                  <div style={s.cols}>
+                    <div style={s.panel}>
+                      <div style={s.panelHd}>
+                        Vault cards
+                        <span style={{ fontSize:'11px', color:'#555' }}>Live from Supabase ✓</span>
                       </div>
-                      <div style={{ textAlign:'right' }}>
-                        <div style={{ fontSize:'13px', fontWeight:'500' }}>${c.price.toLocaleString()}</div>
-                        <span style={s.tag(c.status)}>{c.status === 'listed' ? 'Listed' : c.status === 'hot' ? '↑ Trending' : 'In vault'}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div>
-                  <div style={s.panel}>
-                    <div style={s.panelHd}>Recent activity</div>
-                    {[
-                      { icon:'🔄', title:'Sold · Umbreon VMAX Alt Art', sub:'A2A to buyer_0x4F2 · 2h ago', amt:'+$480', pos:true },
-                      { icon:'➕', title:'Acquired · Mew VMAX Alt Art', sub:'Proxy via Mercari JP · 3d ago', amt:'−$390', pos:false },
-                      { icon:'🏷', title:'Listed · Charizard VMAX', sub:'Flash sale · $850 fixed', amt:'Pending', pos:false },
-                    ].map((a,i) => (
-                      <div key={i} style={{ display:'flex', alignItems:'center', gap:'10px', padding:'8px 0', borderBottom:'1px solid #111' }}>
-                        <div style={{ width:'32px', height:'32px', borderRadius:'8px', background:'#1a1938', display:'flex', alignItems:'center', justifyContent:'center' }}>{a.icon}</div>
-                        <div style={{ flex:1 }}>
-                          <div style={{ fontSize:'13px', color:'#ddd' }}>{a.title}</div>
-                          <div style={{ fontSize:'11px', color:'#555' }}>{a.sub}</div>
+                      {cards.map((c) => (
+                        <div key={c.id} style={s.cr} onClick={() => showToast(`${c.name} — ${c.vault_coordinate}`)}>
+                          <div style={s.ct}>{c.emoji}</div>
+                          <div style={{ flex:1 }}>
+                            <div style={s.crName}>{c.name}</div>
+                            <div style={s.crSub}>{c.vault_id} · {c.set_name}</div>
+                          </div>
+                          <div style={{ textAlign:'right' }}>
+                            <div style={{ fontSize:'13px', fontWeight:'500' }}>${c.price?.toLocaleString()}</div>
+                            <span style={s.tag(c.status)}>{c.status === 'listed' ? 'Listed' : c.status === 'hot' ? '↑ Trending' : 'In vault'}</span>
+                          </div>
                         </div>
-                        <div style={{ fontSize:'13px', fontWeight:'500', color: a.pos ? '#5DCAA5' : '#555' }}>{a.amt}</div>
+                      ))}
+                    </div>
+                    <div>
+                      <div style={s.panel}>
+                        <div style={s.panelHd}>Recent activity</div>
+                        {[
+                          { icon:'🔄', title:'Sold · Umbreon VMAX Alt Art', sub:'A2A to buyer_0x4F2 · 2h ago', amt:'+$480', pos:true },
+                          { icon:'➕', title:'Acquired · Mew VMAX Alt Art', sub:'Proxy via Mercari JP · 3d ago', amt:'−$390', pos:false },
+                          { icon:'🏷', title:'Listed · Charizard VMAX', sub:'Flash sale · $850 fixed', amt:'Pending', pos:false },
+                        ].map((a,i) => (
+                          <div key={i} style={{ display:'flex', alignItems:'center', gap:'10px', padding:'8px 0', borderBottom:'1px solid #111' }}>
+                            <div style={{ width:'32px', height:'32px', borderRadius:'8px', background:'#1a1938', display:'flex', alignItems:'center', justifyContent:'center' }}>{a.icon}</div>
+                            <div style={{ flex:1 }}>
+                              <div style={{ fontSize:'13px', color:'#ddd' }}>{a.title}</div>
+                              <div style={{ fontSize:'11px', color:'#555' }}>{a.sub}</div>
+                            </div>
+                            <div style={{ fontSize:'13px', fontWeight:'500', color: a.pos ? '#5DCAA5' : '#555' }}>{a.amt}</div>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
-                  <div style={s.panel}>
-                    <div style={s.panelHd}>Quick actions</div>
-                    <div style={{ display:'flex', flexDirection:'column', gap:'8px' }}>
-                      <button style={{ ...s.buyBtn, width:'100%', padding:'10px', borderRadius:'8px', fontSize:'13px' }} onClick={() => showToast('Select a card to list it')}>🏷 List a card for sale</button>
-                      <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px solid #1a1a2e', background:'transparent', color:'#888', fontSize:'13px', cursor:'pointer' }} onClick={() => showToast('Submission form coming soon')}>📦 Submit card to vault</button>
-                      <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px solid #1a1a2e', background:'transparent', color:'#888', fontSize:'13px', cursor:'pointer' }} onClick={() => setScreen('psa')}>🏆 Estimate PSA grades</button>
+                      <div style={s.panel}>
+                        <div style={s.panelHd}>Quick actions</div>
+                        <div style={{ display:'flex', flexDirection:'column', gap:'8px' }}>
+                          <button style={{ ...s.buyBtn, width:'100%', padding:'10px', borderRadius:'8px', fontSize:'13px' }} onClick={() => showToast('Select a card to list it')}>🏷 List a card for sale</button>
+                          <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px solid #1a1a2e', background:'transparent', color:'#888', fontSize:'13px', cursor:'pointer' }} onClick={() => showToast('Submission form coming soon')}>📦 Submit card to vault</button>
+                          <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px solid #1a1a2e', background:'transparent', color:'#888', fontSize:'13px', cursor:'pointer' }} onClick={() => setScreen('psa')}>🏆 Estimate PSA grades</button>
+                          <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px solid #1a1a2e', background:'transparent', color:'#888', fontSize:'13px', cursor:'pointer' }} onClick={fetchCards}>🔄 Refresh from database</button>
+                        </div>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </div>
+                </>
+              )}
             </div>
           )}
 
@@ -246,32 +266,16 @@ export default function Home() {
                       <div style={{ fontSize:'22px', fontWeight:'500', color:'#9b95f0' }}>$1,820</div>
                       <div style={{ fontSize:'12px', color:'#7F77DD', marginTop:'2px' }}>↑ $140 this month</div>
                     </div>
-                    <div style={{ textAlign:'right' }}>
-                      <div style={{ fontSize:'12px', color:'#7F77DD' }}>15 cards tracked</div>
-                      <div style={{ fontSize:'12px', color:'#7F77DD', marginTop:'2px' }}>Avg: $121 / card</div>
-                    </div>
                   </div>
-                  <div style={s.cols}>
-                    <div style={s.panel}>
-                      <div style={s.panelHd}>Pokémon cards</div>
-                      {[{n:'Umbreon VMAX',s:'Evolving Skies',p:320,e:'🌸'},{n:'Sylveon VMAX',s:'Evolving Skies',p:180,e:'💜'}].map((c,i)=>(
-                        <div key={i} style={s.cr}>
-                          <div style={s.ct}>{c.e}</div>
-                          <div style={{ flex:1 }}><div style={s.crName}>{c.n}</div><div style={s.crSub}>{c.s}</div></div>
-                          <div style={{ fontSize:'13px', fontWeight:'500' }}>${c.p.toLocaleString()}</div>
-                        </div>
-                      ))}
-                      <button style={s.addBtn} onClick={() => showToast('Add card coming in full build')}>+ Add Pokémon card</button>
-                    </div>
-                    <div style={s.panel}>
-                      <div style={s.panelHd}>Stats</div>
-                      {[['Total invested','$1,240'],['Current value','$1,820'],['Unrealised gain','+$580'],['Best performer','Charizard VMAX']].map(([l,v],i)=>(
-                        <div key={i} style={{ display:'flex', justifyContent:'space-between', fontSize:'13px', padding:'7px 0', borderBottom:'1px solid #111' }}>
-                          <span style={{ color:'#555' }}>{l}</span>
-                          <span style={{ fontWeight:'500', color: v.startsWith('+') ? '#5DCAA5' : '#ddd' }}>{v}</span>
-                        </div>
-                      ))}
-                    </div>
+                  <div style={s.panel}>
+                    {[{n:'Umbreon VMAX',s:'Evolving Skies',p:320,e:'🌸'},{n:'Sylveon VMAX',s:'Evolving Skies',p:180,e:'💜'}].map((c,i)=>(
+                      <div key={i} style={s.cr}>
+                        <div style={s.ct}>{c.e}</div>
+                        <div style={{ flex:1 }}><div style={s.crName}>{c.n}</div><div style={s.crSub}>{c.s}</div></div>
+                        <div style={{ fontSize:'13px', fontWeight:'500' }}>${c.p.toLocaleString()}</div>
+                      </div>
+                    ))}
+                    <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px dashed #222', background:'transparent', color:'#555', fontSize:'13px', cursor:'pointer', marginTop:'8px' }} onClick={() => showToast('Add card coming in full build')}>+ Add Pokémon card</button>
                   </div>
                 </div>
               )}
@@ -292,7 +296,7 @@ export default function Home() {
                         <div style={{ fontSize:'13px', fontWeight:'500' }}>${c.p.toLocaleString()}</div>
                       </div>
                     ))}
-                    <button style={s.addBtn} onClick={() => showToast('Add card coming in full build')}>+ Add sports card</button>
+                    <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px dashed #222', background:'transparent', color:'#555', fontSize:'13px', cursor:'pointer', marginTop:'8px' }} onClick={() => showToast('Add card coming in full build')}>+ Add sports card</button>
                   </div>
                 </div>
               )}
@@ -309,7 +313,7 @@ export default function Home() {
                 <select style={{ padding:'10px 12px', borderRadius:'8px', border:'1px solid #1a1a2e', background:'#0D0D15', color:'#fff', fontSize:'13px' }}>
                   <option>Pokémon</option><option>Sports</option>
                 </select>
-                <button style={{ ...s.buyBtn, padding:'10px 20px', fontSize:'13px' }} onClick={() => showToast('Estimating grades...')}>✨ Estimate grades</button>
+                <button style={{ ...s.buyBtn, padding:'10px 20px', fontSize:'13px' }} onClick={() => showToast('AI estimating grades...')}>✨ Estimate grades</button>
               </div>
               <div style={s.panel}>
                 <div style={{ display:'flex', alignItems:'center', gap:'12px', marginBottom:'14px' }}>
@@ -333,7 +337,7 @@ export default function Home() {
                     </div>
                   ))}
                 </div>
-                <div style={s.recBox}>✅ Strong PSA 9 and 10 premium detected — worth grading</div>
+                <div style={{ display:'flex', alignItems:'center', gap:'8px', background:'#0a2a1a', borderRadius:'8px', padding:'10px 12px', fontSize:'12px', color:'#5DCAA5' }}>✅ Strong PSA 9 and 10 premium detected — worth grading</div>
               </div>
             </div>
           )}
@@ -345,19 +349,19 @@ export default function Home() {
               <div style={s.pageSub}>Manage vault submissions and inventory</div>
               <div style={s.cols}>
                 <div style={s.panel}>
-                  <div style={s.panelHd}>Pending submissions</div>
-                  {[{e:'🌊',n:'Lugia V Alt Art',s:'Silver Tempest · NM · @collector88'},{e:'🏀',n:'LeBron James Rookie PSA 10',s:'2003 Topps Chrome · @hoop_king'}].map((c,i)=>(
-                    <div key={i} style={{ display:'flex', alignItems:'center', gap:'12px', padding:'10px 0', borderBottom:'1px solid #111' }}>
-                      <div style={s.ct}>{c.e}</div>
+                  <div style={s.panelHd}>
+                    Live vault inventory
+                    <span style={{ fontSize:'11px', color:'#555' }}>{cards.length} cards · from Supabase ✓</span>
+                  </div>
+                  {cards.map((c) => (
+                    <div key={c.id} style={{ display:'flex', alignItems:'center', gap:'12px', padding:'10px 0', borderBottom:'1px solid #111' }}>
+                      <div style={s.ct}>{c.emoji}</div>
                       <div style={{ flex:1 }}>
-                        <div style={{ fontSize:'13px', fontWeight:'500', color:'#ddd' }}>{c.n}</div>
-                        <div style={{ fontSize:'11px', color:'#555' }}>{c.s}</div>
+                        <div style={{ fontSize:'13px', fontWeight:'500', color:'#ddd' }}>{c.name}</div>
+                        <div style={{ fontSize:'11px', color:'#555' }}>{c.vault_id} · {c.vault_coordinate}</div>
                       </div>
-                      <span style={{ fontSize:'11px', background:'#3a2a0a', color:'#f5a623', padding:'3px 8px', borderRadius:'999px' }}>Pending</span>
-                      <div style={{ display:'flex', gap:'6px' }}>
-                        <button style={{ fontSize:'12px', padding:'5px 12px', borderRadius:'6px', border:'1px solid #222', background:'transparent', color:'#888', cursor:'pointer' }} onClick={() => showToast('Rejected')}>Reject</button>
-                        <button style={{ ...s.buyBtn, fontSize:'12px', padding:'5px 12px', borderRadius:'6px' }} onClick={() => showToast('Card confirmed in vault!')}>Confirm</button>
-                      </div>
+                      <span style={s.tag(c.status)}>{c.status}</span>
+                      <span style={{ fontSize:'13px', fontWeight:'500', color:'#9b95f0' }}>${c.price?.toLocaleString()}</span>
                     </div>
                   ))}
                 </div>
@@ -381,14 +385,14 @@ export default function Home() {
               <div style={s.pageSub}>Three tiers — free to try, $2.99 for collectors, $19.99 for vault users</div>
               <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:'14px' }}>
                 {[
-                  { name:'Explorer', price:'$0', period:'/mo', badge:'Free', perks:['Track up to 15 cards','Live market prices','Public profile link'], nope:['PSA estimator','A2A transfers','Vault storage'] },
-                  { name:'Tracker Pro', price:'$2.99', period:'/mo', badge:'Most popular', featured:true, perks:['Unlimited tracking','Live JP price feeds','AI PSA estimator','A2A instant transfers','P2P escrow (3%)','Community + offers'], nope:['Physical vault storage'] },
-                  { name:'Ultra Vault Elite', price:'$19.99', period:'/mo', badge:'Power users', perks:['Everything in Tracker Pro','Physical vault storage','Flash marketplace','Consolidated JP shipping','PSA pop report overlay','Featured drops early access','VR sourcing requests'], nope:[] },
+                  { name:'Explorer', price:'$0', badge:'Free', perks:['Track up to 15 cards','Live market prices','Public profile link'], nope:['PSA estimator','A2A transfers','Vault storage'] },
+                  { name:'Tracker Pro', price:'$2.99', badge:'Most popular', featured:true, perks:['Unlimited tracking','Live JP price feeds','AI PSA estimator','A2A instant transfers','P2P escrow (3%)','Community + offers'], nope:['Physical vault storage'] },
+                  { name:'Ultra Vault Elite', price:'$19.99', badge:'Power users', perks:['Everything in Tracker Pro','Physical vault storage','Flash marketplace','Consolidated JP shipping','PSA pop report overlay','Featured drops early access','VR sourcing requests'], nope:[] },
                 ].map((t,i) => (
                   <div key={i} style={{ ...s.panel, border: t.featured ? '2px solid #534AB7' : '1px solid #1a1a2e' }}>
                     <div style={{ fontSize:'11px', background: t.featured ? '#1a1938' : '#111', color: t.featured ? '#9b95f0' : '#555', padding:'3px 10px', borderRadius:'999px', display:'inline-block', marginBottom:'10px' }}>{t.badge}</div>
                     <div style={{ fontSize:'16px', fontWeight:'500', marginBottom:'4px' }}>{t.name}</div>
-                    <div style={{ fontSize:'24px', fontWeight:'500', color:'#9b95f0', marginBottom:'14px' }}>{t.price}<span style={{ fontSize:'13px', fontWeight:'400', color:'#555' }}>{t.period}</span></div>
+                    <div style={{ fontSize:'24px', fontWeight:'500', color:'#9b95f0', marginBottom:'14px' }}>{t.price}<span style={{ fontSize:'13px', fontWeight:'400', color:'#555' }}>/mo</span></div>
                     {t.perks.map(p => <div key={p} style={{ fontSize:'12px', color:'#888', padding:'3px 0', display:'flex', gap:'6px' }}><span style={{ color:'#5DCAA5' }}>✓</span>{p}</div>)}
                     {t.nope.map(p => <div key={p} style={{ fontSize:'12px', color:'#333', padding:'3px 0', display:'flex', gap:'6px' }}><span>✗</span>{p}</div>)}
                     <button style={{ width:'100%', padding:'10px', borderRadius:'8px', marginTop:'14px', background: t.featured ? '#534AB7' : 'transparent', border: t.featured ? 'none' : '1px solid #222', color: t.featured ? '#fff' : '#555', fontSize:'13px', cursor:'pointer' }} onClick={() => showToast(`${t.name} selected!`)}>
