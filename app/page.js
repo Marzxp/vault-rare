@@ -1,6 +1,12 @@
 'use client'
 import { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 import { createClient } from '@supabase/supabase-js'
+
+const STRIPE_PRICES = {
+  trackerPro: 'price_1Ticj721JmwsO00596V6qecg',
+  elite: 'price_1Ticjs21JmwsO005ucVbNIdo',
+}
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -55,6 +61,9 @@ const s = {
 }
 
 export default function Home() {
+  const router = useRouter()
+  const [user, setUser] = useState(null)
+  const [authLoading, setAuthLoading] = useState(true)
   const [screen, setScreen] = useState('vault')
   const [filter, setFilter] = useState('all')
   const [portTab, setPortTab] = useState('pokemon')
@@ -63,14 +72,47 @@ export default function Home() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    fetchCards()
+    checkUser()
   }, [])
 
-  async function fetchCards() {
+  async function checkUser() {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) {
+      router.push('/login')
+      return
+    }
+    setUser(user)
+    setAuthLoading(false)
+    fetchCards(user.id)
+  }
+
+  async function handleLogout() {
+    await supabase.auth.signOut()
+    router.push('/login')
+  }
+
+  async function handleCheckout(priceId) {
+    if (!priceId) return
+    try {
+      const res = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ priceId, userEmail: user?.email }),
+      })
+      const { url, error } = await res.json()
+      if (error) { showToast('Checkout error — try again'); return }
+      window.location.href = url
+    } catch (err) {
+      showToast('Something went wrong')
+    }
+  }
+
+  async function fetchCards(userId) {
     setLoading(true)
     const { data, error } = await supabase
       .from('cards')
       .select('*')
+      .eq('owner_id', userId)
       .order('id', { ascending: true })
     if (error) {
       console.error('Error fetching cards:', error)
@@ -101,6 +143,14 @@ export default function Home() {
 
   const totalValue = cards.reduce((sum, c) => sum + (c.price || 0), 0)
   const listedCount = cards.filter(c => c.status === 'listed').length
+
+  if (authLoading) {
+    return (
+      <div style={{ minHeight:'100vh', background:'#0A0A0F', color:'#666', display:'flex', alignItems:'center', justifyContent:'center', fontFamily:'system-ui, sans-serif', fontSize:'14px' }}>
+        Loading...
+      </div>
+    )
+  }
 
   return (
     <div style={s.shell}>
@@ -133,7 +183,10 @@ export default function Home() {
           </div>
           <div style={{ display:'flex', alignItems:'center', gap:'14px' }}>
             <div style={s.walletChip}>💰 $2,340.00</div>
-            <div style={{ width:'30px', height:'30px', borderRadius:'50%', background:'#1a1938', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'12px', color:'#9b95f0', fontWeight:'500' }}>JK</div>
+            <div style={{ fontSize:'12px', color:'#888' }}>{user?.email}</div>
+            <button onClick={handleLogout} style={{ fontSize:'12px', padding:'6px 12px', borderRadius:'8px', border:'1px solid #1a1a2e', background:'transparent', color:'#888', cursor:'pointer' }}>
+              Log out
+            </button>
           </div>
         </div>
 
@@ -198,7 +251,7 @@ export default function Home() {
                           <button style={{ ...s.buyBtn, width:'100%', padding:'10px', borderRadius:'8px', fontSize:'13px' }} onClick={() => showToast('Select a card to list it')}>🏷 List a card for sale</button>
                           <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px solid #1a1a2e', background:'transparent', color:'#888', fontSize:'13px', cursor:'pointer' }} onClick={() => showToast('Submission form coming soon')}>📦 Submit card to vault</button>
                           <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px solid #1a1a2e', background:'transparent', color:'#888', fontSize:'13px', cursor:'pointer' }} onClick={() => setScreen('psa')}>🏆 Estimate PSA grades</button>
-                          <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px solid #1a1a2e', background:'transparent', color:'#888', fontSize:'13px', cursor:'pointer' }} onClick={fetchCards}>🔄 Refresh from database</button>
+                          <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px solid #1a1a2e', background:'transparent', color:'#888', fontSize:'13px', cursor:'pointer' }} onClick={() => fetchCards(user.id)}>🔄 Refresh from database</button>
                         </div>
                       </div>
                     </div>
@@ -395,8 +448,8 @@ export default function Home() {
                     <div style={{ fontSize:'24px', fontWeight:'500', color:'#9b95f0', marginBottom:'14px' }}>{t.price}<span style={{ fontSize:'13px', fontWeight:'400', color:'#555' }}>/mo</span></div>
                     {t.perks.map(p => <div key={p} style={{ fontSize:'12px', color:'#888', padding:'3px 0', display:'flex', gap:'6px' }}><span style={{ color:'#5DCAA5' }}>✓</span>{p}</div>)}
                     {t.nope.map(p => <div key={p} style={{ fontSize:'12px', color:'#333', padding:'3px 0', display:'flex', gap:'6px' }}><span>✗</span>{p}</div>)}
-                    <button style={{ width:'100%', padding:'10px', borderRadius:'8px', marginTop:'14px', background: t.featured ? '#534AB7' : 'transparent', border: t.featured ? 'none' : '1px solid #222', color: t.featured ? '#fff' : '#555', fontSize:'13px', cursor:'pointer' }} onClick={() => showToast(`${t.name} selected!`)}>
-                      {t.price === '$0' ? 'Get started free' : `Start ${t.name}`} ↗
+                    <button style={{ width:'100%', padding:'10px', borderRadius:'8px', marginTop:'14px', background: t.featured ? '#534AB7' : 'transparent', border: t.featured ? 'none' : '1px solid #222', color: t.featured ? '#fff' : '#555', fontSize:'13px', cursor:'pointer' }} onClick={() => handleCheckout(t.price === '$2.99' ? STRIPE_PRICES.trackerPro : t.price === '$19.99' ? STRIPE_PRICES.elite : null)}>
+                      {t.price === '$0' ? 'Get started free' : `Start ${t.name}`}
                     </button>
                   </div>
                 ))}
