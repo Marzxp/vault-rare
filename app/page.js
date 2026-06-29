@@ -70,6 +70,9 @@ export default function Home() {
   const [toast, setToast] = useState(null)
   const [cards, setCards] = useState([])
   const [loading, setLoading] = useState(true)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState([])
+  const [searching, setSearching] = useState(false)
 
   useEffect(() => {
     checkUser()
@@ -123,6 +126,47 @@ export default function Home() {
     setLoading(false)
   }
 
+  async function searchPokemonCards(query) {
+    if (!query || query.length < 2) return
+    setSearching(true)
+    setSearchResults([])
+    try {
+      const res = await fetch(`/api/pokemon?q=${encodeURIComponent(query)}`)
+      const data = await res.json()
+      setSearchResults(data.data || [])
+      if (!data.data || data.data.length === 0) showToast('No cards found — try a different name')
+    } catch (err) {
+      showToast('Search failed — try again')
+    }
+    setSearching(false)
+  }
+
+  async function addCardToVault(card) {
+    const price = card.tcgplayer?.prices?.holofoil?.market
+      || card.tcgplayer?.prices?.normal?.market
+      || card.tcgplayer?.prices?.reverseHolofoil?.market
+      || 0
+    const { error } = await supabase.from('cards').insert({
+      vault_id: `VR-${Date.now()}`,
+      name: card.name,
+      set_name: card.set.name,
+      price: Math.round(price * 100) / 100,
+      emoji: '🃏',
+      image_url: card.images.large,
+      status: 'held',
+      card_type: 'pokemon',
+      condition: 'NM',
+      owner_id: user.id,
+      vault_coordinate: 'Pending assignment',
+    })
+    if (error) {
+      showToast('Error adding card — ' + error.message)
+    } else {
+      showToast(`${card.name} added to vault!`)
+      fetchCards(user.id)
+    }
+  }
+
   function showToast(msg) {
     setToast(msg)
     setTimeout(() => setToast(null), 2500)
@@ -133,6 +177,7 @@ export default function Home() {
     { id:'market', label:'Marketplace', icon:'🏪' },
     { id:'portfolio', label:'Portfolio', icon:'📊' },
     { id:'psa', label:'PSA Estimator', icon:'🏆' },
+    { id:'search', label:'Card search', icon:'🔍' },
     { id:'admin', label:'Admin', icon:'⚙️' },
     { id:'pricing', label:'Pricing', icon:'💳' },
   ]
@@ -215,7 +260,10 @@ export default function Home() {
                       </div>
                       {cards.map((c) => (
                         <div key={c.id} style={s.cr} onClick={() => showToast(`${c.name} — ${c.vault_coordinate}`)}>
-                          <div style={s.ct}>{c.emoji}</div>
+                          {c.image_url
+                            ? <img src={c.image_url} alt={c.name} style={{ width:'36px', height:'48px', borderRadius:'6px', objectFit:'cover', flexShrink:0 }} />
+                            : <div style={s.ct}>{c.emoji}</div>
+                          }
                           <div style={{ flex:1 }}>
                             <div style={s.crName}>{c.name}</div>
                             <div style={s.crSub}>{c.vault_id} · {c.set_name}</div>
@@ -248,7 +296,7 @@ export default function Home() {
                       <div style={s.panel}>
                         <div style={s.panelHd}>Quick actions</div>
                         <div style={{ display:'flex', flexDirection:'column', gap:'8px' }}>
-                          <button style={{ ...s.buyBtn, width:'100%', padding:'10px', borderRadius:'8px', fontSize:'13px' }} onClick={() => showToast('Select a card to list it')}>🏷 List a card for sale</button>
+                          <button style={{ ...s.buyBtn, width:'100%', padding:'10px', borderRadius:'8px', fontSize:'13px' }} onClick={() => setScreen('search')}>🔍 Search and add cards</button>
                           <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px solid #1a1a2e', background:'transparent', color:'#888', fontSize:'13px', cursor:'pointer' }} onClick={() => showToast('Submission form coming soon')}>📦 Submit card to vault</button>
                           <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px solid #1a1a2e', background:'transparent', color:'#888', fontSize:'13px', cursor:'pointer' }} onClick={() => setScreen('psa')}>🏆 Estimate PSA grades</button>
                           <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px solid #1a1a2e', background:'transparent', color:'#888', fontSize:'13px', cursor:'pointer' }} onClick={() => fetchCards(user.id)}>🔄 Refresh from database</button>
@@ -328,7 +376,7 @@ export default function Home() {
                         <div style={{ fontSize:'13px', fontWeight:'500' }}>${c.p.toLocaleString()}</div>
                       </div>
                     ))}
-                    <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px dashed #222', background:'transparent', color:'#555', fontSize:'13px', cursor:'pointer', marginTop:'8px' }} onClick={() => showToast('Add card coming in full build')}>+ Add Pokémon card</button>
+                    <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px dashed #222', background:'transparent', color:'#555', fontSize:'13px', cursor:'pointer', marginTop:'8px' }} onClick={() => setScreen('search')}>+ Search and add Pokémon card</button>
                   </div>
                 </div>
               )}
@@ -349,7 +397,7 @@ export default function Home() {
                         <div style={{ fontSize:'13px', fontWeight:'500' }}>${c.p.toLocaleString()}</div>
                       </div>
                     ))}
-                    <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px dashed #222', background:'transparent', color:'#555', fontSize:'13px', cursor:'pointer', marginTop:'8px' }} onClick={() => showToast('Add card coming in full build')}>+ Add sports card</button>
+                    <button style={{ width:'100%', padding:'10px', borderRadius:'8px', border:'1px dashed #222', background:'transparent', color:'#555', fontSize:'13px', cursor:'pointer', marginTop:'8px' }} onClick={() => showToast('Sports card manual entry coming in V2')}>+ Add sports card</button>
                   </div>
                 </div>
               )}
@@ -395,6 +443,75 @@ export default function Home() {
             </div>
           )}
 
+          {/* CARD SEARCH */}
+          {screen === 'search' && (
+            <div>
+              <div style={s.pageHd}>Card search</div>
+              <div style={s.pageSub}>Search the Pokémon TCG database · add real cards to your vault</div>
+              <div style={{ display:'flex', gap:'10px', marginBottom:'20px' }}>
+                <input
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && searchPokemonCards(searchQuery)}
+                  placeholder="Search card name e.g. Charizard VMAX..."
+                  style={{ flex:1, padding:'10px 14px', borderRadius:'8px', border:'1px solid #1a1a2e', background:'#0D0D15', color:'#fff', fontSize:'13px' }}
+                />
+                <button
+                  style={{ ...s.buyBtn, padding:'10px 20px', fontSize:'13px', borderRadius:'8px' }}
+                  onClick={() => searchPokemonCards(searchQuery)}
+                >
+                  {searching ? 'Searching...' : '🔍 Search'}
+                </button>
+              </div>
+              {searching && (
+                <div style={{ color:'#555', textAlign:'center', padding:'40px 0', fontSize:'14px' }}>Searching Pokémon TCG database...</div>
+              )}
+              {searchResults.length > 0 && (
+                <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(180px, 1fr))', gap:'14px' }}>
+                  {searchResults.map(card => (
+                    <div key={card.id} style={{ background:'#0D0D15', border:'1px solid #1a1a2e', borderRadius:'12px', overflow:'hidden' }}>
+                      <img
+                        src={card.images.small}
+                        alt={card.name}
+                        style={{ width:'100%', display:'block' }}
+                      />
+                      <div style={{ padding:'10px 12px' }}>
+                        <div style={{ fontSize:'13px', fontWeight:'500', color:'#ddd', marginBottom:'2px' }}>{card.name}</div>
+                        <div style={{ fontSize:'11px', color:'#555', marginBottom:'6px' }}>{card.set.name}</div>
+                        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'8px' }}>
+                          <span style={{ fontSize:'12px', color:'#9b95f0' }}>
+                            {card.tcgplayer?.prices?.holofoil?.market
+                              ? `$${card.tcgplayer.prices.holofoil.market.toFixed(2)}`
+                              : card.tcgplayer?.prices?.normal?.market
+                              ? `$${card.tcgplayer.prices.normal.market.toFixed(2)}`
+                              : 'Price N/A'}
+                          </span>
+                          <span style={{ fontSize:'10px', color:'#555' }}>{card.rarity || ''}</span>
+                        </div>
+                        <button
+                          style={{ ...s.buyBtn, width:'100%', padding:'7px', fontSize:'12px', borderRadius:'7px' }}
+                          onClick={() => addCardToVault(card)}
+                        >
+                          + Add to vault
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {!searching && searchResults.length === 0 && searchQuery && (
+                <div style={{ color:'#555', textAlign:'center', padding:'40px 0', fontSize:'14px' }}>No cards found for "{searchQuery}" — try a shorter name</div>
+              )}
+              {!searching && searchResults.length === 0 && !searchQuery && (
+                <div style={{ color:'#333', textAlign:'center', padding:'60px 0', fontSize:'14px' }}>
+                  <div style={{ fontSize:'32px', marginBottom:'12px' }}>🔍</div>
+                  <div style={{ color:'#555' }}>Search any Pokémon card name to get started</div>
+                  <div style={{ fontSize:'12px', color:'#444', marginTop:'6px' }}>Try: Charizard VMAX · Pikachu · Umbreon</div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* ADMIN */}
           {screen === 'admin' && (
             <div>
@@ -408,7 +525,10 @@ export default function Home() {
                   </div>
                   {cards.map((c) => (
                     <div key={c.id} style={{ display:'flex', alignItems:'center', gap:'12px', padding:'10px 0', borderBottom:'1px solid #111' }}>
-                      <div style={s.ct}>{c.emoji}</div>
+                      {c.image_url
+                        ? <img src={c.image_url} alt={c.name} style={{ width:'36px', height:'48px', borderRadius:'6px', objectFit:'cover', flexShrink:0 }} />
+                        : <div style={s.ct}>{c.emoji}</div>
+                      }
                       <div style={{ flex:1 }}>
                         <div style={{ fontSize:'13px', fontWeight:'500', color:'#ddd' }}>{c.name}</div>
                         <div style={{ fontSize:'11px', color:'#555' }}>{c.vault_id} · {c.vault_coordinate}</div>
